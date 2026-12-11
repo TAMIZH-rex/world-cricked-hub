@@ -375,14 +375,20 @@ function closeScorecard() {
     if (modal) modal.style.display = "none";
 }
 
-// Click ripple — a small glow ring wherever the user clicks/taps.
+// Glowing lines burst — 8 neon lines radiate from wherever the user
+// clicks/taps (buttons, cards, or free space). Auto-removed after 600ms.
 document.addEventListener("click", function (e) {
-    const ripple = document.createElement("span");
-    ripple.className = "click-ripple";
-    ripple.style.left = e.clientX + "px";
-    ripple.style.top = e.clientY + "px";
-    document.body.appendChild(ripple);
-    setTimeout(function () { ripple.remove(); }, 650);
+    const wrap = document.createElement("span");
+    wrap.className = "click-lines";
+    wrap.style.left = e.clientX + "px";
+    wrap.style.top = e.clientY + "px";
+    for (let a = 0; a < 360; a += 45) {
+        const line = document.createElement("i");
+        line.style.transform = "rotate(" + a + "deg)";
+        wrap.appendChild(line);
+    }
+    document.body.appendChild(wrap);
+    setTimeout(function () { wrap.remove(); }, 600);
 });
 
 // ========================================
