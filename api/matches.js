@@ -1,10 +1,12 @@
-// api/matches.js — Vercel serverless route: /api/matches?filter=live|upcoming|recent&offset=0
-// The API key stays server-side (process.env.API_KEY). Upstream calls are
-// cached for 15 min in lib/cricapi.js, plus CDN caching below, so the
-// 100-hits/day free quota lasts all day (max ~96 upstream hits/day).
+// api/matches.js — Vercel serverless route: /api/matches?filter=live|upcoming|recent
+// Default (no offset) aggregates ALL currentMatches pages (international,
+// domestic, women's, U19...) via lib/cricapi. ?offset=N fetches one page only.
+// The API key stays server-side. Upstream pages are cached 15 min per page
+// plus CDN caching below; if the free quota is ever exhausted, the last good
+// data is served stale instead of erroring.
 
 require("dotenv").config();
-const { fetchCurrentMatches, filterMatches } = require("../lib/cricapi");
+const { fetchCurrentMatches, fetchAllCurrentMatches, filterMatches } = require("../lib/cricapi");
 
 module.exports = async function handler(req, res) {
   res.setHeader("Access-Control-Allow-Origin", "*");
@@ -19,9 +21,10 @@ module.exports = async function handler(req, res) {
   try {
     const query = req.query || {};
     const filter = typeof query.filter === "string" ? query.filter : undefined;
+    const aggregate = query.offset === undefined;
     const offset = Math.min(Math.max(parseInt(query.offset, 10) || 0, 0), 1000);
 
-    const payload = await fetchCurrentMatches(offset);
+    const payload = aggregate ? await fetchAllCurrentMatches() : await fetchCurrentMatches(offset);
     const filtered = filterMatches(payload.data, filter);
 
     // CDN cache: visitors share one upstream hit per 15 min per edge.
@@ -31,7 +34,9 @@ module.exports = async function handler(req, res) {
       data: filtered,
       info: {
         totalRows: payload.info.totalRows ?? null,
-        offsetRows: offset,
+        offsetRows: aggregate ? 0 : offset,
+        pagesFetched: payload.info.pagesFetched ?? 1,
+        aggregated: aggregate,
         filter: filter || "all",
         count: filtered.length,
         cached: !!(payload._cache && payload._cache.hit),
