@@ -375,21 +375,6 @@ function closeScorecard() {
     if (modal) modal.style.display = "none";
 }
 
-// Glowing lines burst — 8 neon lines radiate from wherever the user
-// clicks/taps (buttons, cards, or free space). Auto-removed after 600ms.
-document.addEventListener("click", function (e) {
-    const wrap = document.createElement("span");
-    wrap.className = "click-lines";
-    wrap.style.left = e.clientX + "px";
-    wrap.style.top = e.clientY + "px";
-    for (let a = 0; a < 360; a += 45) {
-        const line = document.createElement("i");
-        line.style.transform = "rotate(" + a + "deg)";
-        wrap.appendChild(line);
-    }
-    document.body.appendChild(wrap);
-    setTimeout(function () { wrap.remove(); }, 700);
-});
 
 // ========================================
 // 🧠 WORLD CRICKET HUB - ADVANCED QUIZ

@@ -1,7 +1,7 @@
 // api/matches.js — Vercel serverless route: /api/matches?filter=live|upcoming|recent
 // Default (no offset) aggregates ALL currentMatches pages (international,
 // domestic, women's, U19...) via lib/cricapi. ?offset=N fetches one page only.
-// The API key stays server-side. Upstream pages are cached 15 min per page
+// The API key stays server-side. Upstream pages are cached 1 hour per page
 // plus CDN caching below; if the free quota is ever exhausted, the last good
 // data is served stale instead of erroring.
 

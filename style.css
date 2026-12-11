@@ -1387,12 +1387,11 @@ body.light-mode .latitude, body.light-mode .longitude { border-color:rgba(196,18
 .match-card { transition:transform .25s ease, box-shadow .25s ease, border-color .25s ease; }
 .scorecard-btn, .sc-chip, .sc-tab, .hero-button, .btn-refresh, .btn-feature { transition:transform .15s ease, box-shadow .25s ease, background .3s ease, color .2s ease; }
 .scorecard-btn:active, .sc-chip:active, .sc-tab:active, .hero-button:active, .btn-refresh:active, .btn-feature:active { transform:scale(.95); }
-.click-lines { position:fixed; z-index:10000; pointer-events:none; width:0; height:0; }
-.click-lines i { position:absolute; left:0; top:-1px; width:0; height:2px; border-radius:2px; background:linear-gradient(90deg, var(--wch-accent), transparent); box-shadow:0 0 6px var(--wch-glow-soft); transform-origin:0 50%; animation:wchLine .65s ease-out forwards; }
-@keyframes wchLine { 0% { width:0; opacity:.85; } 100% { width:58px; opacity:0; } }
+/* Ambient haze glow — soft glowing mist drifting across the whole page */
+.ambient-haze { position:fixed; inset:-12%; z-index:-1; pointer-events:none; opacity:.55; background:radial-gradient(closest-side at 22% 18%, var(--wch-glow-soft), transparent 70%), radial-gradient(closest-side at 82% 72%, var(--wch-glow-soft), transparent 70%); animation:wchHazeDrift 18s ease-in-out infinite alternate; }
+@keyframes wchHazeDrift { from { transform:translate3d(-2%,-1%,0) scale(1); } to { transform:translate3d(2%,2%,0) scale(1.06); } }
 .sc-highlights { margin-top:12px; padding:10px 14px; border-radius:12px; background:rgba(148,163,184,.10); font-size:13.5px; }
 .sc-note { font-size:12px; opacity:.75; margin-top:10px; }
 @media (prefers-reduced-motion: reduce) {
-    .globe, .sc-box, .sc-backdrop { animation:none !important; }
-    .click-lines { display:none; }
+    .globe, .sc-box, .sc-backdrop, .ambient-haze { animation:none !important; }
 }
