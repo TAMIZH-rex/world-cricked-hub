@@ -100,6 +100,9 @@ function matchCard(match, badge) {
         '<p><strong><i class="fa-solid fa-circle-info"></i> Status:</strong> ' + escapeHtml(match.status || "N/A") + '</p>' +
         '<p><i class="fa-solid fa-calendar"></i> ' + escapeHtml(match.date || "Date not available") + '</p>' +
         '<p><i class="fa-solid fa-location-dot"></i> ' + escapeHtml(match.venue || "Venue not available") + '</p>' +
+        (match.matchStarted && match.id && /^[A-Za-z0-9-]{8,64}$/.test(match.id)
+            ? '<button type="button" class="scorecard-btn" onclick="openScorecard(\'' + escapeHtml(match.id) + '\')"><i class="fa-solid fa-chart-simple"></i> View Scorecard</button>'
+            : '') +
         '</div>';
 }
 
@@ -171,21 +174,170 @@ async function loadSchedule() {
 }
 
 // Load Live Matches: started and not ended (CricAPI status text rarely says "live").
+// Format chips (All / Tests / ODI / T20 / Women's) filter the already-loaded
+// list in the browser — no extra API calls.
+let _liveFilter = "all";
+let _lastMatches = [];
+
+function isTestMatch(m) {
+    return m.matchType === "test" || /test|four[- ]day|three[- ]day/i.test(m.name || "");
+}
+
+function setLiveFilter(f) {
+    _liveFilter = f;
+    document.querySelectorAll("#live-filters .sc-chip").forEach(function (btn) {
+        btn.classList.toggle("active", btn.getAttribute("data-filter") === f);
+    });
+    renderLiveMatches(_lastMatches);
+}
+
+function renderLiveMatches(matches) {
+    const container = document.getElementById("live-container");
+    if (!container) return;
+    const live = (matches || []).filter(function (m) { return m.matchStarted && !m.matchEnded; });
+    let filtered = live;
+    let label = "";
+    if (_liveFilter === "test") { filtered = live.filter(isTestMatch); label = "Test"; }
+    else if (_liveFilter === "odi") { filtered = live.filter(function (m) { return m.matchType === "odi"; }); label = "ODI"; }
+    else if (_liveFilter === "t20") { filtered = live.filter(function (m) { return m.matchType === "t20"; }); label = "T20"; }
+    else if (_liveFilter === "women") { filtered = live.filter(function (m) { return /women/i.test(m.name || ""); }); label = "Women's"; }
+    if (filtered.length === 0) {
+        container.innerHTML = '<p class="loading-spinner"><i class="fa-solid fa-satellite-dish"></i> ' +
+            (_liveFilter === "all" ? "No live matches currently." : "No live " + label + " matches right now.") + '</p>';
+        return;
+    }
+    container.innerHTML = filtered.map(function (m) { return matchCard(m, "LIVE"); }).join("");
+}
+
 async function loadLiveMatches() {
     const container = document.getElementById("live-container");
     if (!container) return;
     try {
         const matches = await getAllMatches();
-        const liveMatches = matches.filter(function (m) { return m.matchStarted && !m.matchEnded; });
-        if (liveMatches.length === 0) {
-            container.innerHTML = '<p class="loading-spinner"><i class="fa-solid fa-satellite-dish"></i> No live matches currently.</p>';
-            return;
-        }
-        container.innerHTML = liveMatches.map(function (m) { return matchCard(m, "LIVE"); }).join("");
+        _lastMatches = matches;
+        renderLiveMatches(matches);
     } catch (error) {
         console.error("Live matches error:", error);
         container.innerHTML = '<p class="loading-spinner"><i class="fa-solid fa-circle-exclamation"></i> Unable to load live matches.</p>';
     }
+}
+
+// ========================================
+// SCORECARD MODAL — one click on a live/recent match card.
+// Batting (runs, balls, 4s, 6s, SR, dismissal) + Bowling (O, M, R, W, Eco)
+// per innings. Results are cached per match in this page session;
+// the server also caches (live 5 min, finished 24h) to protect quota.
+// ========================================
+let _scorecardCache = {};
+
+function scNum(v) { return (v == null || v === "") ? "-" : escapeHtml(v); }
+
+function scBattingTable(inn) {
+    const rows = (inn.batting || []).map(function (b) {
+        return '<tr><td>' + escapeHtml((b.batsman && b.batsman.name) || "Unknown") + '</td>' +
+            '<td>' + escapeHtml(b["dismissal-text"] || b.dismissal || "-") + '</td>' +
+            '<td class="num">' + scNum(b.r) + '</td><td class="num">' + scNum(b.b) + '</td>' +
+            '<td class="num">' + scNum(b["4s"]) + '</td><td class="num">' + scNum(b["6s"]) + '</td>' +
+            '<td class="num">' + scNum(b.sr) + '</td></tr>';
+    }).join("");
+    return '<div class="sc-table-wrap"><table class="sc-table"><thead><tr>' +
+        '<th>Batter</th><th>Dismissal</th><th class="num">R</th><th class="num">B</th><th class="num">4s</th><th class="num">6s</th><th class="num">SR</th>' +
+        '</tr></thead><tbody>' + rows + '</tbody></table></div>';
+}
+
+function scBowlingTable(inn) {
+    const rows = (inn.bowling || []).map(function (b) {
+        return '<tr><td>' + escapeHtml((b.bowler && b.bowler.name) || "Unknown") + '</td>' +
+            '<td class="num">' + scNum(b.o) + '</td><td class="num">' + scNum(b.m) + '</td>' +
+            '<td class="num">' + scNum(b.r) + '</td><td class="num">' + scNum(b.w) + '</td>' +
+            '<td class="num">' + scNum(b.eco) + '</td></tr>';
+    }).join("");
+    return '<div class="sc-table-wrap"><table class="sc-table"><thead><tr>' +
+        '<th>Bowler</th><th class="num">O</th><th class="num">M</th><th class="num">R</th><th class="num">W</th><th class="num">Eco</th>' +
+        '</tr></thead><tbody>' + rows + '</tbody></table></div>';
+}
+
+function scShowInnings(i) {
+    document.querySelectorAll(".sc-inn").forEach(function (el) { el.style.display = "none"; });
+    const el = document.getElementById("sc-inn-" + i);
+    if (el) el.style.display = "block";
+    document.querySelectorAll(".sc-tab").forEach(function (btn, idx) {
+        btn.classList.toggle("active", idx === i);
+    });
+}
+
+function renderScorecard(data) {
+    const content = document.getElementById("scorecard-content");
+    if (!content) return;
+    let html = '<h3><i class="fa-solid fa-chart-simple"></i> ' + escapeHtml(data.name || "Scorecard") + '</h3>';
+    const logos = (data.teamInfo || []).map(function (t) {
+        return (t.img && t.img.indexOf("cricapi.com") !== -1)
+            ? '<img class="sc-team-img" src="' + escapeHtml(t.img) + '" alt="" loading="lazy">'
+            : "";
+    }).join("");
+    if (logos) html += '<p>' + logos + '</p>';
+    html += '<p><strong><i class="fa-solid fa-circle-info"></i> Status:</strong> ' + escapeHtml(data.status || "N/A") + '</p>';
+    if (data.venue || data.date) {
+        html += '<p><i class="fa-solid fa-location-dot"></i> ' + escapeHtml(data.venue || "") +
+            (data.date ? ' &nbsp; <i class="fa-solid fa-calendar"></i> ' + escapeHtml(data.date) : "") + '</p>';
+    }
+    if (data.tossWinner) {
+        html += '<p><strong>Toss:</strong> ' + escapeHtml(data.tossWinner) + (data.tossChoice ? " chose to " + escapeHtml(data.tossChoice) : "") + '</p>';
+    }
+
+    const innings = Array.isArray(data.scorecard) ? data.scorecard : [];
+    if (innings.length === 0) {
+        html += '<p><i class="fa-solid fa-circle-info"></i> Full scorecard is not available yet for this match.</p>';
+    } else {
+        html += '<div class="sc-tabs">' + innings.map(function (inn, i) {
+            return '<button type="button" class="sc-tab' + (i === 0 ? " active" : "") + '" onclick="scShowInnings(' + i + ')">' +
+                escapeHtml(inn.inning || ("Innings " + (i + 1))) + '</button>';
+        }).join("") + '</div>';
+
+        innings.forEach(function (inn, i) {
+            html += '<div class="sc-inn" id="sc-inn-' + i + '" style="display:' + (i === 0 ? "block" : "none") + '">';
+            const tot = Array.isArray(data.score) ? data.score[i] : null;
+            if (tot && tot.r != null) {
+                html += '<p><strong>Total:</strong> ' + escapeHtml(tot.r) + "/" + escapeHtml(tot.w == null ? "-" : tot.w) +
+                    (tot.o != null ? " (" + escapeHtml(tot.o) + " ov)" : "") + '</p>';
+            }
+            html += '<h4>Batting</h4>' + scBattingTable(inn);
+            html += '<h4>Bowling</h4>' + scBowlingTable(inn);
+            if (inn.extras && Object.keys(inn.extras).length > 0) {
+                html += '<p><strong>Extras:</strong> ' + escapeHtml(
+                    Object.keys(inn.extras).map(function (k) { return k + " " + inn.extras[k]; }).join(", ")
+                ) + '</p>';
+            }
+            html += '</div>';
+        });
+    }
+    content.innerHTML = html;
+}
+
+async function openScorecard(id) {
+    const modal = document.getElementById("scorecard-modal");
+    const content = document.getElementById("scorecard-content");
+    if (!modal || !content || !id) return;
+    modal.style.display = "flex";
+    if (_scorecardCache[id]) { renderScorecard(_scorecardCache[id]); return; }
+    content.innerHTML = '<p class="loading-spinner"><i class="fa-solid fa-spinner fa-spin"></i> Loading scorecard...</p>';
+    try {
+        const response = await fetch("/api/match?id=" + encodeURIComponent(id), { cache: "no-store" });
+        if (!response.ok) throw new Error("Scorecard request failed: HTTP " + response.status);
+        const result = await response.json();
+        if (result.status !== "success") throw new Error(result.error || "Scorecard API error");
+        _scorecardCache[id] = result.data;
+        renderScorecard(result.data);
+    } catch (error) {
+        console.error("Scorecard error:", error);
+        content.innerHTML = '<p class="loading-spinner"><i class="fa-solid fa-circle-exclamation"></i> Unable to load scorecard right now.</p>' +
+            '<button type="button" class="scorecard-btn" onclick="openScorecard(\'' + escapeHtml(id) + '\')">Retry</button>';
+    }
+}
+
+function closeScorecard() {
+    const modal = document.getElementById("scorecard-modal");
+    if (modal) modal.style.display = "none";
 }
 
 // ========================================

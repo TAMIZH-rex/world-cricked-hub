@@ -2,7 +2,7 @@ require('dotenv').config();
 const express = require("express");
 const path = require("path");
 const { createClient } = require("@supabase/supabase-js");
-const { fetchCurrentMatches, fetchAllCurrentMatches, filterMatches } = require("./lib/cricapi");
+const { fetchCurrentMatches, fetchAllCurrentMatches, fetchMatchScorecard, filterMatches } = require("./lib/cricapi");
 
 const app = express();
 
@@ -56,6 +56,34 @@ app.get("/api/matches", async (req, res) => {
     res
       .status(error.statusCode || 502)
       .json({ status: "error", error: "Failed to fetch cricket data" });
+  }
+});
+
+// Scorecard endpoint — GET /api/match?id=<matchId> (same as api/match.js on Vercel)
+app.get("/api/match", async (req, res) => {
+  try {
+    const payload = await fetchMatchScorecard(req.query.id);
+    const ended = !!(payload.data && payload.data.matchEnded);
+    res.setHeader(
+      "Cache-Control",
+      ended
+        ? "public, max-age=0, s-maxage=86400, stale-while-revalidate=604800"
+        : "public, max-age=0, s-maxage=300, stale-while-revalidate=900"
+    );
+    res.json({
+      status: "success",
+      data: payload.data,
+      info: {
+        cached: !!(payload._cache && payload._cache.hit),
+        stale: !!(payload._cache && payload._cache.stale),
+        ended,
+      },
+    });
+  } catch (error) {
+    console.error("Error fetching scorecard:", error);
+    res
+      .status(error.statusCode || 502)
+      .json({ status: "error", error: "Failed to fetch scorecard" });
   }
 });
 

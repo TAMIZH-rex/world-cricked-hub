@@ -90,6 +90,13 @@
         <button id="updateScoreBtn" class="btn-refresh">
             <i class="fa-solid fa-arrows-rotate"></i> Update Score
         </button>
+        <div class="sc-chips" id="live-filters">
+            <button type="button" class="sc-chip active" data-filter="all" onclick="setLiveFilter('all')">All Live</button>
+            <button type="button" class="sc-chip" data-filter="test" onclick="setLiveFilter('test')">Tests</button>
+            <button type="button" class="sc-chip" data-filter="odi" onclick="setLiveFilter('odi')">ODI</button>
+            <button type="button" class="sc-chip" data-filter="t20" onclick="setLiveFilter('t20')">T20</button>
+            <button type="button" class="sc-chip" data-filter="women" onclick="setLiveFilter('women')">Women's</button>
+        </div>
         <div id="live-container" class="matches-grid">
             <div class="loading-spinner"><i class="fa-solid fa-spinner fa-spin"></i> Loading live matches...</div>
         </div>
@@ -411,6 +418,15 @@
         </div>
     </section>
 
-    <script src="script.js?v=3"></script>
+    <!-- Scorecard Modal -->
+    <div id="scorecard-modal" class="sc-modal" style="display:none;">
+        <div class="sc-backdrop" onclick="closeScorecard()"></div>
+        <div class="sc-box" role="dialog" aria-modal="true">
+            <button type="button" class="sc-close" onclick="closeScorecard()" aria-label="Close scorecard">&times;</button>
+            <div id="scorecard-content"></div>
+        </div>
+    </div>
+
+    <script src="script.js?v=4"></script>
 </body>
 </html>
