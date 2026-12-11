@@ -266,7 +266,38 @@ function scShowInnings(i) {
     });
 }
 
-function renderScorecard(data) {
+function scInningsHighlights(inn, tot) {
+    const parts = [];
+    const batting = inn.batting || [];
+    if (batting.length > 0) {
+        let top = batting[0];
+        batting.forEach(function (b) { if ((b.r || 0) > (top.r || 0)) top = b; });
+        parts.push("<strong>Top scorer:</strong> " + escapeHtml((top.batsman && top.batsman.name) || "Unknown") +
+            " " + escapeHtml(top.r == null ? "-" : top.r) + " (" + escapeHtml(top.b == null ? "-" : top.b) + "b)");
+    }
+    const bowling = inn.bowling || [];
+    if (bowling.length > 0) {
+        let best = bowling[0];
+        bowling.forEach(function (b) {
+            if ((b.w || 0) > (best.w || 0) || ((b.w || 0) === (best.w || 0) && (b.r || 99) < (best.r || 99))) best = b;
+        });
+        parts.push("<strong>Best bowler:</strong> " + escapeHtml((best.bowler && best.bowler.name) || "Unknown") +
+            " " + escapeHtml(best.w == null ? "-" : best.w) + "/" + escapeHtml(best.r == null ? "-" : best.r));
+    }
+    if (tot && tot.o > 0 && tot.r != null) {
+        parts.push("<strong>Run rate:</strong> " + (tot.r / tot.o).toFixed(2));
+    }
+    // Fielding highlight: most catches in this innings (no extra API cost)
+    const catching = (inn.catching || []).filter(function (c) { return (c.catch || 0) > 0; });
+    if (catching.length > 0) {
+        catching.sort(function (a, b) { return (b.catch || 0) - (a.catch || 0); });
+        const c0 = catching[0];
+        parts.push("<strong>Most catches:</strong> " + escapeHtml((c0.catcher && c0.catcher.name) || "Unknown") + " (" + c0.catch + ")");
+    }
+    return parts.length ? '<p class="sc-highlights">✨ ' + parts.join(" &nbsp;•&nbsp; ") + '</p>' : "";
+}
+
+function renderScorecard(data, info) {
     const content = document.getElementById("scorecard-content");
     if (!content) return;
     let html = '<h3><i class="fa-solid fa-chart-simple"></i> ' + escapeHtml(data.name || "Scorecard") + '</h3>';
@@ -301,6 +332,7 @@ function renderScorecard(data) {
                 html += '<p><strong>Total:</strong> ' + escapeHtml(tot.r) + "/" + escapeHtml(tot.w == null ? "-" : tot.w) +
                     (tot.o != null ? " (" + escapeHtml(tot.o) + " ov)" : "") + '</p>';
             }
+            html += scInningsHighlights(inn, tot);
             html += '<h4>Batting</h4>' + scBattingTable(inn);
             html += '<h4>Bowling</h4>' + scBowlingTable(inn);
             if (inn.extras && Object.keys(inn.extras).length > 0) {
@@ -311,6 +343,9 @@ function renderScorecard(data) {
             html += '</div>';
         });
     }
+    if (info && info.stale) {
+        html += '<p class="sc-note"><i class="fa-solid fa-clock"></i> Showing last saved scorecard — free API limit reached, it will refresh later.</p>';
+    }
     content.innerHTML = html;
 }
 
@@ -319,15 +354,15 @@ async function openScorecard(id) {
     const content = document.getElementById("scorecard-content");
     if (!modal || !content || !id) return;
     modal.style.display = "flex";
-    if (_scorecardCache[id]) { renderScorecard(_scorecardCache[id]); return; }
+    if (_scorecardCache[id]) { const c = _scorecardCache[id]; renderScorecard(c.data, c.info); return; }
     content.innerHTML = '<p class="loading-spinner"><i class="fa-solid fa-spinner fa-spin"></i> Loading scorecard...</p>';
     try {
         const response = await fetch("/api/match?id=" + encodeURIComponent(id), { cache: "no-store" });
         if (!response.ok) throw new Error("Scorecard request failed: HTTP " + response.status);
         const result = await response.json();
         if (result.status !== "success") throw new Error(result.error || "Scorecard API error");
-        _scorecardCache[id] = result.data;
-        renderScorecard(result.data);
+        _scorecardCache[id] = result;
+        renderScorecard(result.data, result.info);
     } catch (error) {
         console.error("Scorecard error:", error);
         content.innerHTML = '<p class="loading-spinner"><i class="fa-solid fa-circle-exclamation"></i> Unable to load scorecard right now.</p>' +
@@ -339,6 +374,16 @@ function closeScorecard() {
     const modal = document.getElementById("scorecard-modal");
     if (modal) modal.style.display = "none";
 }
+
+// Click ripple — a small glow ring wherever the user clicks/taps.
+document.addEventListener("click", function (e) {
+    const ripple = document.createElement("span");
+    ripple.className = "click-ripple";
+    ripple.style.left = e.clientX + "px";
+    ripple.style.top = e.clientY + "px";
+    document.body.appendChild(ripple);
+    setTimeout(function () { ripple.remove(); }, 650);
+});
 
 // ========================================
 // 🧠 WORLD CRICKET HUB - ADVANCED QUIZ
