@@ -2,6 +2,7 @@ require('dotenv').config();
 const express = require("express");
 const path = require("path");
 const { createClient } = require("@supabase/supabase-js");
+const { fetchCurrentMatches, filterMatches } = require("./lib/cricapi");
 
 const app = express();
 
@@ -26,17 +27,32 @@ app.get("/test", (req, res) => {
   });
 });
 
-// Matches endpoint (unchanged — still uses Cricket Data API)
+// Matches endpoint — shared cached client (lib/cricapi.js), same as api/matches.js on Vercel.
+// Supports ?filter=live|upcoming|recent&offset=0
 app.get("/api/matches", async (req, res) => {
   try {
-    const response = await fetch(
-      `https://api.cricapi.com/v1/currentMatches?apikey=${process.env.API_KEY}&offset=0`
-    );
-    const data = await response.json();
-    res.json(data);
+    const filter = typeof req.query.filter === "string" ? req.query.filter : undefined;
+    const offset = Math.min(Math.max(parseInt(req.query.offset, 10) || 0, 0), 1000);
+    const payload = await fetchCurrentMatches(offset);
+    const filtered = filterMatches(payload.data, filter);
+    res.setHeader("Cache-Control", "public, s-maxage=900, stale-while-revalidate=1800");
+    res.json({
+      status: "success",
+      data: filtered,
+      info: {
+        totalRows: payload.info.totalRows ?? null,
+        offsetRows: offset,
+        filter: filter || "all",
+        count: filtered.length,
+        cached: !!(payload._cache && payload._cache.hit),
+        stale: !!(payload._cache && payload._cache.stale),
+      },
+    });
   } catch (error) {
     console.error("Error fetching cricket data:", error);
-    res.status(500).json({ error: "Failed to fetch cricket data" });
+    res
+      .status(error.statusCode || 502)
+      .json({ status: "error", error: "Failed to fetch cricket data" });
   }
 });
 

@@ -63,64 +63,124 @@ document.addEventListener("DOMContentLoaded", function() {
     });
 });
 
-// Load Matches
+// ================================
+// MATCHES — one shared fetch for Live / Schedule / Matches.
+// The server caches upstream for 15 min (see lib/cricapi.js); the browser
+// reuses this promise for 10 min so a page load costs ONE /api/matches call.
+// ================================
+let _matchesPromise = null;
+let _matchesFetchedAt = 0;
+const MATCHES_CACHE_MS = 10 * 60 * 1000;
+
+function escapeHtml(value) {
+    return String(value == null ? "" : value).replace(/[&<>"']/g, function (c) {
+        return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c];
+    });
+}
+
+function formatScore(match) {
+    if (!Array.isArray(match.score) || match.score.length === 0) return "";
+    return match.score.map(function (s) {
+        let line = "";
+        if (s.inning) line += escapeHtml(s.inning) + ": ";
+        line += escapeHtml(s.r == null ? "?" : s.r);
+        if (s.w != null) line += "/" + escapeHtml(s.w) + " wkts";
+        if (s.o != null) line += " (" + escapeHtml(s.o) + " ov)";
+        return line;
+    }).join("<br>");
+}
+
+function matchCard(match, badge) {
+    const scoreHtml = formatScore(match);
+    return '<div class="match-card">' +
+        '<h3><i class="fa-solid fa-cricket-bat-ball"></i> ' + escapeHtml(match.name || "Cricket Match") + '</h3>' +
+        (badge ? '<p><strong><i class="fa-solid fa-circle-info"></i> ' + escapeHtml(badge) + '</strong></p>' : '') +
+        (match.matchType ? '<p><strong><i class="fa-solid fa-trophy"></i> Type:</strong> ' + escapeHtml(String(match.matchType).toUpperCase()) + '</p>' : '') +
+        (scoreHtml ? '<p><strong><i class="fa-solid fa-chart-simple"></i> Score:</strong><br>' + scoreHtml + '</p>' : '') +
+        '<p><strong><i class="fa-solid fa-circle-info"></i> Status:</strong> ' + escapeHtml(match.status || "N/A") + '</p>' +
+        '<p><i class="fa-solid fa-calendar"></i> ' + escapeHtml(match.date || "Date not available") + '</p>' +
+        '<p><i class="fa-solid fa-location-dot"></i> ' + escapeHtml(match.venue || "Venue not available") + '</p>' +
+        '</div>';
+}
+
+async function getAllMatches() {
+    if (_matchesPromise && Date.now() - _matchesFetchedAt < MATCHES_CACHE_MS) {
+        return _matchesPromise;
+    }
+    _matchesPromise = (async function () {
+        const response = await fetch("/api/matches");
+        if (!response.ok) throw new Error("Matches request failed: HTTP " + response.status);
+        const result = await response.json();
+        if (result.status && result.status !== "success") {
+            throw new Error(result.error || "Matches API error");
+        }
+        _matchesFetchedAt = Date.now();
+        return Array.isArray(result.data) ? result.data : [];
+    })();
+    try {
+        return await _matchesPromise;
+    } catch (error) {
+        _matchesPromise = null; // allow the next section / retry to try again
+        throw error;
+    }
+}
+
+// Load Matches (all recent/current, max 12)
 async function loadMatches() {
     const container = document.getElementById("matches-container");
     if (!container) return;
     try {
-        const response = await fetch("/api/matches");
-        const result = await response.json();
-        const matches = result.data || [];
-        container.innerHTML = "";
+        const matches = await getAllMatches();
         if (matches.length === 0) {
             container.innerHTML = '<p class="loading-spinner"><i class="fa-solid fa-info-circle"></i> No cricket matches available right now.</p>';
             return;
         }
-        matches.slice(0, 12).forEach(match => {
-            const card = document.createElement("div");
-            card.className = "match-card";
-            card.innerHTML = '<h3><i class="fa-solid fa-cricket-bat-ball"></i> ' + (match.name || "Cricket Match") + '</h3><p><strong><i class="fa-solid fa-trophy"></i> Type:</strong> ' + (match.matchType || "N/A") + '</p><p><strong><i class="fa-solid fa-location-dot"></i> Venue:</strong> ' + (match.venue || "N/A") + '</p><p><strong><i class="fa-solid fa-calendar"></i> Date:</strong> ' + (match.date || "N/A") + '</p><div class="match-status"><i class="fa-solid fa-circle-info"></i> ' + (match.status || "Match details unavailable") + '</div>';
-            container.appendChild(card);
-        });
+        container.innerHTML = matches.slice(0, 12).map(function (m) { return matchCard(m); }).join("");
     } catch (error) {
         console.error("Match loading error:", error);
         container.innerHTML = '<p class="loading-spinner"><i class="fa-solid fa-circle-exclamation"></i> Unable to load cricket matches.</p>';
     }
 }
 
-// Load Schedule
+// Load Schedule: upcoming first; if none in this page of results, show latest results.
 async function loadSchedule() {
     const container = document.getElementById("schedule-container");
     if (!container) return;
     try {
-        const response = await fetch("/api/matches");
-        const result = await response.json();
-        const matches = result.data || [];
-        if (matches.length === 0) {
+        const matches = await getAllMatches();
+        const upcoming = matches
+            .filter(function (m) { return !m.matchStarted && !m.matchEnded; })
+            .sort(function (a, b) { return new Date(a.dateTimeGMT || a.date) - new Date(b.dateTimeGMT || b.date); });
+        if (upcoming.length > 0) {
+            container.innerHTML = upcoming.slice(0, 12).map(function (m) { return matchCard(m, "Upcoming"); }).join("");
+            return;
+        }
+        const recent = matches
+            .filter(function (m) { return m.matchEnded; })
+            .sort(function (a, b) { return new Date(b.dateTimeGMT || b.date) - new Date(a.dateTimeGMT || a.date); });
+        if (recent.length === 0) {
             container.innerHTML = '<p class="loading-spinner"><i class="fa-solid fa-calendar-xmark"></i> No upcoming matches...</p>';
             return;
         }
-        container.innerHTML = matches.map(match => '<div class="match-card"><h3><i class="fa-solid fa-cricket-bat-ball"></i> ' + (match.name || "Cricket Match") + '</h3><p><strong><i class="fa-solid fa-circle-info"></i> Status:</strong> ' + (match.status || "N/A") + '</p><p><i class="fa-solid fa-calendar"></i> ' + (match.date || "Date not available") + '</p><p><i class="fa-solid fa-location-dot"></i> ' + (match.venue || "Venue not available") + '</p></div>').join("");
+        container.innerHTML = recent.slice(0, 12).map(function (m) { return matchCard(m, "Latest Result — no upcoming fixtures in this list"); }).join("");
     } catch (error) {
         console.error("Schedule error:", error);
         container.innerHTML = '<p class="loading-spinner"><i class="fa-solid fa-circle-exclamation"></i> Unable to load schedule.</p>';
     }
 }
 
-// Load Live Matches
+// Load Live Matches: started and not ended (CricAPI status text rarely says "live").
 async function loadLiveMatches() {
     const container = document.getElementById("live-container");
     if (!container) return;
     try {
-        const response = await fetch("/api/matches");
-        const result = await response.json();
-        const matches = result.data || [];
-        const liveMatches = matches.filter(match => match.status && (match.status.toLowerCase().includes("live") || match.status.toLowerCase().includes("in progress")));
+        const matches = await getAllMatches();
+        const liveMatches = matches.filter(function (m) { return m.matchStarted && !m.matchEnded; });
         if (liveMatches.length === 0) {
             container.innerHTML = '<p class="loading-spinner"><i class="fa-solid fa-satellite-dish"></i> No live matches currently.</p>';
             return;
         }
-        container.innerHTML = liveMatches.map(match => '<div class="match-card"><h3><i class="fa-solid fa-cricket-bat-ball"></i> ' + (match.name || "Cricket Match") + '</h3><p><strong><i class="fa-solid fa-circle-info"></i> Status:</strong> ' + (match.status || "N/A") + '</p><p><i class="fa-solid fa-calendar"></i> ' + (match.date || "Date not available") + '</p><p><i class="fa-solid fa-location-dot"></i> ' + (match.venue || "Venue not available") + '</p></div>').join("");
+        container.innerHTML = liveMatches.map(function (m) { return matchCard(m, "LIVE"); }).join("");
     } catch (error) {
         console.error("Live matches error:", error);
         container.innerHTML = '<p class="loading-spinner"><i class="fa-solid fa-circle-exclamation"></i> Unable to load live matches.</p>';

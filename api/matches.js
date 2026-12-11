@@ -1,35 +1,47 @@
-require('dotenv').config();
+// api/matches.js — Vercel serverless route: /api/matches?filter=live|upcoming|recent&offset=0
+// The API key stays server-side (process.env.API_KEY). Upstream calls are
+// cached for 15 min in lib/cricapi.js, plus CDN caching below, so the
+// 100-hits/day free quota lasts all day (max ~96 upstream hits/day).
+
+require("dotenv").config();
+const { fetchCurrentMatches, filterMatches } = require("../lib/cricapi");
 
 module.exports = async function handler(req, res) {
-  // Set CORS headers
-  res.setHeader('Access-Control-Allow-Origin', '*');
-  res.setHeader('Access-Control-Allow-Methods', 'GET, OPTIONS');
-  res.setHeader('Access-Control-Allow-Headers', 'Content-Type');
+  res.setHeader("Access-Control-Allow-Origin", "*");
+  res.setHeader("Access-Control-Allow-Methods", "GET, OPTIONS");
+  res.setHeader("Access-Control-Allow-Headers", "Content-Type");
 
-  // Handle preflight
-  if (req.method === 'OPTIONS') {
-    return res.status(200).end();
+  if (req.method === "OPTIONS") return res.status(200).end();
+  if (req.method !== "GET") {
+    return res.status(405).json({ status: "error", error: "Method not allowed" });
   }
 
   try {
-    const apiKey = process.env.API_KEY;
-    
-    if (!apiKey) {
-      return res.status(500).json({ 
-        error: "API_KEY environment variable is not configured" 
-      });
-    }
+    const query = req.query || {};
+    const filter = typeof query.filter === "string" ? query.filter : undefined;
+    const offset = Math.min(Math.max(parseInt(query.offset, 10) || 0, 0), 1000);
 
-    const response = await fetch(
-      `https://api.cricapi.com/v1/currentMatches?apikey=${apiKey}&offset=0`
-    );
+    const payload = await fetchCurrentMatches(offset);
+    const filtered = filterMatches(payload.data, filter);
 
-    const data = await response.json();
-    return res.status(200).json(data);
+    // CDN cache: visitors share one upstream hit per 15 min per edge.
+    res.setHeader("Cache-Control", "public, s-maxage=900, stale-while-revalidate=1800");
+    return res.status(200).json({
+      status: "success",
+      data: filtered,
+      info: {
+        totalRows: payload.info.totalRows ?? null,
+        offsetRows: offset,
+        filter: filter || "all",
+        count: filtered.length,
+        cached: !!(payload._cache && payload._cache.hit),
+        stale: !!(payload._cache && payload._cache.stale),
+      },
+    });
   } catch (error) {
     console.error("Error fetching cricket data:", error);
-    return res.status(500).json({ 
-      error: "Failed to fetch cricket data" 
-    });
+    return res
+      .status(error.statusCode || 502)
+      .json({ status: "error", error: "Failed to fetch cricket data" });
   }
 };
