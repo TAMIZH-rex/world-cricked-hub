@@ -1388,8 +1388,8 @@ body.light-mode .latitude, body.light-mode .longitude { border-color:rgba(196,18
 .scorecard-btn, .sc-chip, .sc-tab, .hero-button, .btn-refresh, .btn-feature { transition:transform .15s ease, box-shadow .25s ease, background .3s ease, color .2s ease; }
 .scorecard-btn:active, .sc-chip:active, .sc-tab:active, .hero-button:active, .btn-refresh:active, .btn-feature:active { transform:scale(.95); }
 .click-lines { position:fixed; z-index:10000; pointer-events:none; width:0; height:0; }
-.click-lines i { position:absolute; left:0; top:-1px; width:0; height:2px; border-radius:2px; background:linear-gradient(90deg, var(--wch-accent), transparent); box-shadow:0 0 8px var(--wch-glow), 0 0 16px var(--wch-glow-soft); transform-origin:0 50%; animation:wchLine .55s ease-out forwards; }
-@keyframes wchLine { 0% { width:0; opacity:1; } 100% { width:38px; opacity:0; } }
+.click-lines i { position:absolute; left:0; top:-1px; width:0; height:2px; border-radius:2px; background:linear-gradient(90deg, var(--wch-accent), transparent); box-shadow:0 0 6px var(--wch-glow-soft); transform-origin:0 50%; animation:wchLine .65s ease-out forwards; }
+@keyframes wchLine { 0% { width:0; opacity:.85; } 100% { width:58px; opacity:0; } }
 .sc-highlights { margin-top:12px; padding:10px 14px; border-radius:12px; background:rgba(148,163,184,.10); font-size:13.5px; }
 .sc-note { font-size:12px; opacity:.75; margin-top:10px; }
 @media (prefers-reduced-motion: reduce) {

@@ -388,7 +388,7 @@ document.addEventListener("click", function (e) {
         wrap.appendChild(line);
     }
     document.body.appendChild(wrap);
-    setTimeout(function () { wrap.remove(); }, 600);
+    setTimeout(function () { wrap.remove(); }, 700);
 });
 
 // ========================================
