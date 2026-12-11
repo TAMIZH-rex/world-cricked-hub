@@ -27,8 +27,9 @@ module.exports = async function handler(req, res) {
     const payload = aggregate ? await fetchAllCurrentMatches() : await fetchCurrentMatches(offset);
     const filtered = filterMatches(payload.data, filter);
 
-    // CDN cache: visitors share one upstream hit per 15 min per edge.
-    res.setHeader("Cache-Control", "public, s-maxage=900, stale-while-revalidate=1800");
+    // Short CDN TTL (1 min): browsers always revalidate, edges refresh often.
+    // Upstream quota is still protected by the 15-min server cache in lib/cricapi.js.
+    res.setHeader("Cache-Control", "public, max-age=0, s-maxage=60, stale-while-revalidate=900");
     return res.status(200).json({
       status: "success",
       data: filtered,

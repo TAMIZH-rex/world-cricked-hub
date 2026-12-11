@@ -107,8 +107,9 @@ async function getAllMatches() {
     if (_matchesPromise && Date.now() - _matchesFetchedAt < MATCHES_CACHE_MS) {
         return _matchesPromise;
     }
+    _matchesFetchedAt = Date.now(); // set now so concurrent sections share this one fetch
     _matchesPromise = (async function () {
-        const response = await fetch("/api/matches");
+        const response = await fetch("/api/matches", { cache: "no-store" });
         if (!response.ok) throw new Error("Matches request failed: HTTP " + response.status);
         const result = await response.json();
         if (result.status && result.status !== "success") {

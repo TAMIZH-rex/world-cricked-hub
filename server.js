@@ -36,7 +36,7 @@ app.get("/api/matches", async (req, res) => {
     const offset = Math.min(Math.max(parseInt(req.query.offset, 10) || 0, 0), 1000);
     const payload = aggregate ? await fetchAllCurrentMatches() : await fetchCurrentMatches(offset);
     const filtered = filterMatches(payload.data, filter);
-    res.setHeader("Cache-Control", "public, s-maxage=900, stale-while-revalidate=1800");
+    res.setHeader("Cache-Control", "public, max-age=0, s-maxage=60, stale-while-revalidate=900");
     res.json({
       status: "success",
       data: filtered,
